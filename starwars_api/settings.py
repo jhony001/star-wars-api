@@ -1,15 +1,26 @@
 from pathlib import Path
 import os
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env", override=False)
 
-# Read secrets/config from environment for safe defaults in repo
-SECRET_KEY = os.environ.get('SECRET_KEY', 'change-me-for-development')
-
-# DEBUG can be set via environment variable (e.g. DEBUG=False in production)
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-
-ALLOWED_HOSTS = ['*']
+# Explicit, local-only development defaults. Environment variables override .env.
+DEBUG = os.environ.get("DEBUG", "True").strip().lower() in {"true", "1", "yes"}
+DEVELOPMENT_KEY = "change-me-for-development"
+SECRET_KEY = os.environ.get("SECRET_KEY", DEVELOPMENT_KEY)
+ALLOWED_HOSTS = [
+    host.strip() for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+    if host.strip()
+]
+if not DEBUG:
+    if not SECRET_KEY or SECRET_KEY == DEVELOPMENT_KEY or len(SECRET_KEY) < 50:
+        raise ImproperlyConfigured("Configure a strong SECRET_KEY for production")
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Set explicit ALLOWED_HOSTS for production")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 INSTALLED_APPS = [
     'django.contrib.contenttypes',
@@ -62,7 +73,12 @@ DATABASES = {
     }
 }
 
-AUTH_PASSWORD_VALIDATORS = []
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'

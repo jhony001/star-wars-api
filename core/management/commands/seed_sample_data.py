@@ -10,48 +10,41 @@ class Command(BaseCommand):
         from core.models import Planet, Movie, Character
 
         with transaction.atomic():
-            self.stdout.write('Removing existing sample objects (if any)...')
-            # Remove M2M and objects to avoid duplicates on repeated runs
-            Character.objects.all().delete()
-            Movie.objects.all().delete()
-            Planet.objects.all().delete()
-
             self.stdout.write('Creating planets...')
-            tatooine = Planet.objects.create(name='Tatooine', climate='Arid', terrain='Desert')
-            alderaan = Planet.objects.create(name='Alderaan', climate='Temperate', terrain='Plains')
-            naboo = Planet.objects.create(name='Naboo', climate='Temperate', terrain='Lush')
+            tatooine = Planet.objects.get_or_create(name='Tatooine', defaults={'climate': 'Arid', 'terrain': 'Desert'})[0]
+            alderaan = Planet.objects.get_or_create(name='Alderaan', defaults={'climate': 'Temperate', 'terrain': 'Plains'})[0]
+            naboo = Planet.objects.get_or_create(name='Naboo', defaults={'climate': 'Temperate', 'terrain': 'Lush'})[0]
 
             self.stdout.write('Creating movies...')
-            an = Movie.objects.create(
-                title='A New Hope',
+            an = Movie.objects.get_or_create(
+                title='A New Hope', defaults=dict(
                 opening_crawl='It is a period of civil war...',
                 director='George Lucas',
                 producers='Gary Kurtz, Rick McCallum',
                 release_date=date(1977, 5, 25),
-            )
-            esb = Movie.objects.create(
-                title='The Empire Strikes Back',
+            ))[0]
+            esb = Movie.objects.get_or_create(
+                title='The Empire Strikes Back', defaults=dict(
                 opening_crawl='It is a dark time for the Rebellion...',
                 director='Irvin Kershner',
                 producers='Gary Kurtz, George Lucas',
                 release_date=date(1980, 5, 21),
-            )
+            ))[0]
 
             self.stdout.write('Linking movies to planets...')
             an.planets.add(tatooine, alderaan)
             esb.planets.add(tatooine, naboo)
 
             self.stdout.write('Creating characters...')
-            luke = Character.objects.create(name='Luke Skywalker', height='172', mass='77', gender='male')
-            leia = Character.objects.create(name='Leia Organa', height='150', mass='49', gender='female')
-            vader = Character.objects.create(name='Darth Vader', height='202', mass='136', gender='male')
-            # set homeworlds
-            luke.homeworld = tatooine
-            leia.homeworld = alderaan
-            vader.homeworld = tatooine
-            luke.save()
-            leia.save()
-            vader.save()
+            def sample_character(name, **defaults):
+                # Character names need not be unique; do not overwrite user-created records.
+                existing = Character.objects.filter(name=name).order_by("pk").first()
+                return existing or Character.objects.create(name=name, **defaults)
+
+            luke = sample_character('Luke Skywalker', height='172', mass='77', gender='male', homeworld=tatooine)
+            leia = sample_character('Leia Organa', height='150', mass='49', gender='female', homeworld=alderaan)
+            vader = sample_character('Darth Vader', height='202', mass='136', gender='male', homeworld=tatooine)
+
             self.stdout.write('Linking characters to movies...')
             # Character.movies is the declared M2M field; use it to add movies
             luke.movies.add(an, esb)

@@ -1,7 +1,19 @@
 import strawberry
+from graphql import GraphQLError
 from typing import List, Optional
 
 from core.models import Character, Movie, Planet
+
+
+DEFAULT_PAGE_SIZE = 100
+MAX_PAGE_SIZE = 100
+
+
+def paginate(queryset, limit: int, offset: int):
+    """Bound public list queries and make pagination deterministic."""
+    if not 1 <= limit <= MAX_PAGE_SIZE or offset < 0:
+        raise GraphQLError(f"limit must be between 1 and {MAX_PAGE_SIZE}; offset must be non-negative")
+    return queryset.order_by("pk")[offset:offset + limit]
 
 
 @strawberry.type
@@ -70,30 +82,34 @@ class CharacterType:
 
 @strawberry.type
 class Query:
-    def resolve_characters(self, name: Optional[str] = None) -> List[CharacterType]:
+    def resolve_characters(
+        self, name: Optional[str] = None, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0
+    ) -> List[CharacterType]:
         """Return characters, optionally filtering by `name` (case-insensitive contains)."""
-        qs = Character.objects.all()
+        qs = Character.objects.select_related("homeworld").prefetch_related("movies")
         if name:
             qs = qs.filter(name__icontains=name)
-        return [CharacterType.from_model(c) for c in qs]
+        return [CharacterType.from_model(c) for c in paginate(qs, limit, offset)]
 
     characters: List[CharacterType] = strawberry.field(resolver=resolve_characters)
 
     def resolve_character(self, id: int) -> Optional[CharacterType]:
         try:
-            c = Character.objects.get(id=id)
+            c = Character.objects.select_related("homeworld").prefetch_related("movies").get(id=id)
             return CharacterType.from_model(c)
         except Character.DoesNotExist:
             return None
 
     character: Optional[CharacterType] = strawberry.field(resolver=resolve_character)
 
-    def resolve_movies(self, title: Optional[str] = None) -> List[MovieType]:
+    def resolve_movies(
+        self, title: Optional[str] = None, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0
+    ) -> List[MovieType]:
         """Return movies, optionally filtering by `title` (case-insensitive contains)."""
         qs = Movie.objects.all()
         if title:
             qs = qs.filter(title__icontains=title)
-        return [MovieType.from_model(m) for m in qs]
+        return [MovieType.from_model(m) for m in paginate(qs, limit, offset)]
 
     movies: List[MovieType] = strawberry.field(resolver=resolve_movies)
 
@@ -106,9 +122,9 @@ class Query:
 
     movie: Optional[MovieType] = strawberry.field(resolver=resolve_movie)
 
-    def resolve_planets(self) -> List[PlanetType]:
+    def resolve_planets(self, limit: int = DEFAULT_PAGE_SIZE, offset: int = 0) -> List[PlanetType]:
         qs = Planet.objects.all()
-        return [PlanetType.from_model(p) for p in qs]
+        return [PlanetType.from_model(p) for p in paginate(qs, limit, offset)]
 
     planets: List[PlanetType] = strawberry.field(resolver=resolve_planets)
 
